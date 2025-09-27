@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zoho Attendance Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen font-sans">
+
+    <div class="bg-white p-8 rounded-lg shadow-lg text-center max-w-md w-full">
+
+        <header class="mb-6">
+            <h1 class="text-2xl font-bold text-gray-700">Attendance System</h1>
+            <p id="current-date" class="text-gray-500"></p>
+        </header>
+
+        <main>
+            <div id="timer" class="text-6xl font-mono bg-gray-900 text-white rounded-lg py-4 mb-6">
+                00:00:00
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <button id="check-in-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-6 rounded-lg text-lg transition duration-300">
+                    Check-In
+                </button>
+                <button id="check-out-btn" class="bg-red-500 hover:bg-red-600 text-white font-bold py-4 px-6 rounded-lg text-lg transition duration-300">
+                    Check-Out
+                </button>
+            </div>
+
+            <div id="status-message" class="text-gray-600 h-6"></div>
+        </main>
+
+        <footer class="mt-8">
+            <p class="text-xs text-gray-400">
+                <strong>Note:</strong> This is a frontend-only simulator. The API calls will fail due to browser CORS policy. A backend proxy is required for real-world use.
+            </p>
+        </footer>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Simulated .env file ---
+            // These values should be stored securely in a real application (e.g., backend environment variables)
+            // WARNING: Do not expose real sensitive data like this in a client-side application.
+            const ZOHO_CSRF_TOKEN = 'your_csrf_token_here'; // Replace with a real token for testing if possible
+            const USER_LATITUDE = 'your_latitude'; // e.g., '12.9716'
+            const USER_LONGITUDE = 'your_longitude'; // e.g., '77.5946'
+            const ZOHO_COOKIE_STRING = 'your_cookie_string_here'; // e.g., 'iamcsrcoo=...; zps-tgr-d=...; _zcsr_tmp=...'
+
+            // --- API URLs ---
+            const CHECK_IN_URL = 'https://people.zoho.com/xebiacom/AttendanceAction.zp?mode=punchIn';
+            const CHECK_OUT_URL = 'https://people.zoho.com/xebiacom/AttendanceAction.zp?mode=punchOut';
+
+            // --- DOM Elements ---
+            const dateElement = document.getElementById('current-date');
+            const timerElement = document.getElementById('timer');
+            const checkInBtn = document.getElementById('check-in-btn');
+            const checkOutBtn = document.getElementById('check-out-btn');
+            const statusMessageElement = document.getElementById('status-message');
+
+            let timerInterval = null;
+
+            // --- Date Display ---
+            const displayCurrentDate = () => {
+                const now = new Date();
+                const options = { year: 'numeric', month: 'long', day: 'numeric' };
+                dateElement.textContent = now.toLocaleDateString('en-US', options);
+            };
+
+            // --- Timer Logic ---
+            const formatTime = (seconds) => {
+                const h = String(Math.floor(seconds / 3600)).padStart(2, '0');
+                const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+                const s = String(seconds % 60).padStart(2, '0');
+                return `${h}:${m}:${s}`;
+            };
+
+            const updateTimer = () => {
+                const checkInTime = localStorage.getItem('checkInTime');
+                if (checkInTime) {
+                    const elapsed = Math.floor((Date.now() - parseInt(checkInTime, 10)) / 1000);
+                    timerElement.textContent = formatTime(elapsed);
+                }
+            };
+
+            const startTimer = () => {
+                if (timerInterval) clearInterval(timerInterval); // Clear any existing interval
+
+                const checkInTime = localStorage.getItem('checkInTime');
+                if (!checkInTime) {
+                    // Set time only if it doesn't exist to persist across reloads
+                    localStorage.setItem('checkInTime', Date.now());
+                }
+
+                timerInterval = setInterval(updateTimer, 1000);
+                updateTimer(); // Initial call to display time immediately
+                checkInBtn.disabled = true;
+                checkOutBtn.disabled = false;
+            };
+
+            const stopTimer = () => {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                localStorage.removeItem('checkInTime');
+                timerElement.textContent = '00:00:00';
+                checkInBtn.disabled = false;
+                checkOutBtn.disabled = true;
+            };
+
+            // --- API Integration ---
+            // WARNING: Due to Cross-Origin Resource Sharing (CORS) policies and authentication,
+            // these direct browser-to-Zoho fetch calls will fail. A backend proxy server
+            // is the standard solution to securely handle such requests.
+            // For this simulation, we will proceed with the timer logic even if the fetch fails.
+
+            const handleCheckIn = async () => {
+                statusMessageElement.textContent = 'Checking in...';
+                const formData = new URLSearchParams();
+                formData.append('latitude', USER_LATITUDE);
+                formData.append('longitude', USER_LONGITUDE);
+                formData.append('iamcsrcoo', ZOHO_CSRF_TOKEN);
+
+                try {
+                    // This fetch will likely fail due to CORS
+                    const response = await fetch(CHECK_IN_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            // The browser will block setting the Cookie header directly for security reasons
+                            // 'Cookie': ZOHO_COOKIE_STRING
+                        },
+                        body: formData,
+                    });
+
+                    if (!response.ok) {
+                        // This might not be reached if CORS error occurs first
+                        throw new Error(`HTTP error! Status: ${response.status}`);
+                    }
+
+                    statusMessageElement.textContent = 'Check-in successful!';
+                    startTimer();
+
+                } catch (error) {
+                    console.error('Check-in API failed:', error);
+                    statusMessageElement.textContent = 'API Call Failed (CORS). Starting timer for demo.';
+                    // Simulate success for UI/timer demonstration purposes
+                    startTimer();
+                }
+            };
+
+            const handleCheckOut = async () => {
+                statusMessageElement.textContent = 'Checking out...';
+                 const formData = new URLSearchParams();
+                formData.append('iamcsrcoo', ZOHO_CSRF_TOKEN);
+
+                try {
+                    // This fetch will also likely fail due to CORS
+                    const response = await fetch(CHECK_OUT_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                        },
+                        body: formData,
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! Status: ${response.status}`);
+                    }
+
+                    statusMessageElement.textContent = 'Check-out successful!';
+                    stopTimer();
+
+                } catch (error) {
+                    console.error('Check-out API failed:', error);
+                    statusMessageElement.textContent = 'API Call Failed (CORS). Stopping timer for demo.';
+                    // Simulate success for UI/timer demonstration purposes
+                    stopTimer();
+                }
+            };
+
+            // --- Initial Page Load ---
+            const initialize = () => {
+                displayCurrentDate();
+                if (localStorage.getItem('checkInTime')) {
+                    startTimer();
+                } else {
+                    checkInBtn.disabled = false;
+                    checkOutBtn.disabled = true;
+                }
+
+                checkInBtn.addEventListener('click', handleCheckIn);
+                checkOutBtn.addEventListener('click', handleCheckOut);
+            };
+
+            initialize();
+        });
+    </script>
+
+</body>
+</html>
